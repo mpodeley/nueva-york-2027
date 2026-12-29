@@ -110,7 +110,7 @@ export const defaultState = (trip) => ({
   v: 1,
   people: trip.people.map(({ id, name, age }) => ({ id, name, age })),
   schedule: {}, variant: {}, optional: {}, pick: {}, removed: {}, legPick: {},
-  assumptions: {}, votes: {}, challenge: {}, booked: {}, pos: {}, spent: {},
+  assumptions: {}, votes: {}, challenge: {}, booked: {}, seen: {}, pos: {}, spent: {},
 });
 
 // Rewrites nicknames inside every text. Links, file paths and photo credits stay as they are.
@@ -377,7 +377,7 @@ export function importPlan(db, current, text, mode = 'reemplazar') {
   for (const [k, v] of Object.entries(obj(inc.votes))) if (db.places[k] && Array.isArray(v)) clean.votes[k] = v.filter((x) => ids.has(x));
   for (const [k, v] of Object.entries(obj(inc.challenge))) if (ids.has(k) && db.places[v]) clean.challenge[k] = v;
   for (const [k, v] of Object.entries(obj(inc.pick))) if (db.places[v]) clean.pick[k] = v;
-  for (const k of ['optional', 'booked']) for (const [a, v] of Object.entries(obj(inc[k]))) clean[k][a] = !!v;
+  for (const k of ['optional', 'booked', 'seen']) for (const [a, v] of Object.entries(obj(inc[k]))) clean[k][a] = !!v;
   for (const [k, v] of Object.entries(obj(inc.legPick))) clean.legPick[k] = String(v);
   for (const [d, v] of Object.entries(obj(inc.removed))) if (db.trip.schedule[d] && Array.isArray(v)) clean.removed[d] = v.map(String);
   for (const [d, v] of Object.entries(obj(inc.spent))) {

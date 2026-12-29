@@ -42,7 +42,7 @@ const persist = () => { localize(); try { localStorage.setItem(STORE, JSON.strin
 const now = () => K.nowInNewYork(db.trip.tz, params.get('now'));
 const day = () => K.resolveDay(db, st, iso);
 const home = () => {
-  const exact = load(HOME_STORE)?.address;
+  const exact = load(HOME_STORE)?.address || db.trip.stay?.address;
   return exact ? { ...db.places[K.HOME], mapQuery: exact } : db.places[K.HOME];
 };
 const asPlace = (p) => (p.id === K.HOME ? home() : p);
@@ -153,10 +153,12 @@ function viewHoy() {
     <section><h2 class="title">${esc(d.plan.title)}</h2><p>${esc(v.summary || d.plan.summary)}</p>${variantSeg(d)}
       ${general.map((w) => `<p class="warn">${esc(w.text)}</p>`).join('')}
       <button class="link" data-act="swap">Cambiar por otro plan</button></section>
+    ${flightsOf(iso).map((f) => `<section><h2>El vuelo</h2>${flightText(f)}</section>`).join('')}
     <section><h2>El recorrido</h2><ol class="strip">${rows}${d.back ? legBlock(d, d.back, 'vuelta') + `<li class="stop"><span class="dot">${icon(I.next, 18)}</span><div class="head"><h3>${esc(d.plan.end ? db.places[d.plan.end].name : 'Casa')}</h3><span class="num">${endTime(d)}</span></div></li>` : ''}</ol>
       ${(st.removed[iso] || []).length ? '<button class="link" data-act="restore">Recuperar lo que salteamos</button>' : ''}</section>
     ${(d.plan.compare || []).map(compareBlock).join('')}
     ${d.plan.missions?.length ? `<section><h2>Consignas</h2><ul class="list">${d.plan.missions.map((m) => `<li><h3>${esc(m.who.map((w) => name(w)).join(' y '))}: ${esc(m.title)}</h3><p>${esc(m.text)}</p></li>`).join('')}</ul></section>` : ''}
+    ${watchOf(d.planId).length ? `<section><h2>Para ver antes del viaje</h2><ul class="list">${watchOf(d.planId).map(watchItem).join('')}</ul><button class="link" data-act="previa">Ver la lista completa</button></section>` : ''}
     ${d.plan.night ? `<section><h2>Para comentar a la noche</h2><p>${esc(d.plan.night)}</p></section>` : ''}
     ${d.plan.tips?.length ? `<section><h2>Antes de salir</h2><ul class="bul">${d.plan.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
     <section><h2>Gasto real</h2><p>${spent ? `Anotamos ${K.usd2(spent)} de ${K.usd2(d.totals.total)} previstos.` : `Hay ${K.usd2(d.totals.total)} previstos. Todavía no anotamos nada.`}</p>
@@ -164,6 +166,12 @@ function viewHoy() {
 }
 const endTime = (d) => { const l = d.active.at(-1); return l && d.back ? K.toHHMM(K.toMin(l.at) + (l.dur || 30) + d.back.total) : ''; };
 const name = (id) => K.peopleOf(db, st).find((p) => p.id === id)?.name || id;
+
+// Films and series to watch at home before the trip, one or two per day.
+const watchOf = (planId) => db.watch.filter((w) => w.plan === planId);
+const watchItem = (w) => `<li><label class="check"><input type="checkbox" data-act="seen" data-id="${esc(w.id)}" ${st.seen[w.id] ? 'checked' : ''}><span><b>${esc(w.title)}</b><br><span class="small soft">${[w.original === w.title ? '' : w.original, w.year, w.kind, w.min ? `${w.kind?.startsWith('Serie') ? 'hasta ' : ''}${w.min} min` : '', w.age ? `desde ${w.age} años` : ''].filter(Boolean).map(esc).join(' · ')}</span></span></label><p>${esc(w.text)}</p><div class="meta"><a class="link" target="_blank" rel="noopener" href="https://www.justwatch.com/ar/buscar?q=${encodeURIComponent(w.title)}">Dónde verla</a><a class="link" target="_blank" rel="noopener" href="${esc(w.source)}">Fuente</a></div></li>`;
+const flightsOf = (date) => db.trip.flights.filter((f) => f.date === date);
+const flightText = (f) => `<p><b>${esc(f.what)}</b> a las <span class="num">${esc(f.at)}</span>${f.number ? `, vuelo ${esc(f.number)}` : ''}</p>`;
 
 function compareBlock(c) {
   return `<section><h2>${esc(c.title)}</h2>${c.text ? `<p>${esc(c.text)}</p>` : ''}<ul class="cmp">${c.options.map((o) => `<li class="${o.chosen ? 'on' : ''}"><h3>${esc(o.name)}${o.chosen ? ' (elegido)' : ''}</h3><dl class="kv small">${o.rows.map(([k, v]) => `<dt class="soft">${esc(k)}</dt><dd><b>${esc(v)}</b></dd>`).join('')}</dl>${o.text ? `<p class="small">${esc(o.text)}</p>` : ''}${o.source ? `<a class="link small" target="_blank" rel="noopener" href="${esc(o.source)}">Fuente</a>` : ''}</li>`).join('')}</ul></section>`;
@@ -235,6 +243,7 @@ function dishCard(p, slot, it, inSheet) {
     <ul class="bul">${p.order.map((o) => `<li>${o.qty} × ${esc(o.item)} <span class="soft num">USD ${o.price.toFixed(2)}</span></li>`).join('')}</ul>
     <p><b class="num">${K.usd2(f.total)}</b> los cinco${f.tax || f.tip ? `, con ${[f.tax ? `impuesto (${f.tax.toFixed(2)})` : '', f.tip ? `propina (${f.tip.toFixed(2)})` : ''].filter(Boolean).join(' y ')}` : ''}. Son ${K.usd2(f.total / people.length)} por persona.</p>
     <p class="small">${[p.walk_min != null ? `Desvío: ${p.walk_min} min a pie` : '', hours ? (hours === 'closed' ? 'Cierra este día' : `Hoy ${hours.replace(/-/g, '–')}`) : 'Horario sin confirmar', p.queue ? `Cola ${p.queue}` : ''].filter(Boolean).join(' · ')}</p>
+    ${db.tasting.stops.filter((t) => t.place === p.id).map((t) => `<p class="small"><b>${esc(t.who)}:</b> ${esc(t.text)} <a target="_blank" rel="noopener" href="${esc(t.url)}">Ver</a></p>`).join('')}
     ${p.sit ? `<p class="small">${esc(p.sit)}</p>` : ''}${backup ? `<p class="small">Si hay cola o no está: <button class="link" data-act="place" data-id="${esc(backup.id)}">${esc(backup.name)}</button></p>` : ''}
     <p>${tag(p.price_status, ' (precios)')}</p>
     <p class="small soft">¿A quién le gustó?</p><div class="votes" role="group" aria-label="Votos para ${esc(p.name)}">${people.map((x) => `<button data-act="vote" data-id="${esc(p.id)}" data-who="${x.id}" aria-pressed="${voters.includes(x.id)}">${esc(x.name)}</button>`).join('')}</div>
@@ -256,6 +265,11 @@ function challengeBlock() {
   </section>`;
 }
 
+function tastingBlock() {
+  const T = db.tasting, dateOf = (plan) => K.dates(db).find((x) => K.planIdFor(db, st, x) === plan);
+  return `<section id="youtubers"><h2>${esc(T.title)}</h2><p>${esc(T.intro)}</p><ul class="list">${T.stops.map((t) => { const x = dateOf(t.plan); return `<li><h3>${esc(db.places[t.place].name)}</h3><p class="small soft">${x ? `${K.shortDay(x)} ${K.dayNum(x)} · ` : ''}${esc(t.who)}</p><p>${esc(t.text)}</p><p class="small">${esc(t.video)}</p><div class="meta"><a class="link" target="_blank" rel="noopener" href="${esc(t.url)}">${t.url.includes('youtube') ? 'Ver el fragmento' : 'Ver sus paradas'}</a><button class="link" data-act="place" data-id="${esc(t.place)}">Más datos</button></div></li>`; }).join('')}</ul><p class="small">${esc(T.note)} <a target="_blank" rel="noopener" href="${esc(T.noteSource)}">Fuente</a></p></section>`;
+}
+
 function viewComer() {
   const d = day(), rank = K.ranking(db, st);
   const food = d.items.filter((i) => i.place.kind === 'food');
@@ -264,6 +278,7 @@ function viewComer() {
     <section class="next"><h2 class="title">Qué comemos el ${K.longDate(iso).split(',')[0]}</h2><p>${d.totals.comida ? `${K.usd2(d.totals.comida)} de comida los cinco, desayuno incluido.` : ''} ${esc(d.plan.foodNote || '')}</p>
     <ul class="list">${food.map((i) => dishCard(i.place, `${ROLE[i.role] || 'Comida'}${i.opt && !i.optOn ? ' (opcional)' : ''}`, i)).join('')}${plan && !food.some((i) => i.placeId === plan.id) ? dishCard(plan, 'Alternativa práctica') : ''}</ul></section>
     ${d.planId === db.challenge.plan ? challengeBlock() : ''}
+    ${tastingBlock()}
     <section><h2>Ranking familiar</h2>${rank.length ? `<ol class="ordered">${rank.map((r) => `<li><b>${esc(r.place.name)}</b>: ${r.n} ${r.n === 1 ? 'voto' : 'votos'} (${r.who.map((w) => esc(name(w))).join(', ')})</li>`).join('')}</ol>` : '<p>Tocá tu apodo en lo que te haya gustado y se arma el ranking del viaje.</p>'}
     ${d.planId === db.challenge.plan ? '' : `<button class="link" data-act="day" data-iso="${K.dates(db).find((x) => K.planIdFor(db, st, x) === db.challenge.plan) || iso}">Ir al desafío Chinatown</button>`}</section>`;
 }
@@ -298,6 +313,8 @@ function viewMas() {
   for (const f of db.findings) if (f.source && !seen.has(f.source)) seen.set(f.source, { what: f.topic, checked: f.checked });
   const D = (id, t, body) => `<details id="${id}"><summary>${t}</summary><div class="in">${body}</div></details>`;
   return `<section class="next"><h2 class="title">Ajustes del viaje</h2><p class="soft">Todo queda guardado en este celular.</p></section><section>
+    ${D('previa', `Pelis y series para antes del viaje (${db.watch.filter((w) => st.seen[w.id]).length} de ${db.watch.length})`, `<p>${esc(db.watchIntro)}</p>${K.dates(db).map((x) => [x, watchOf(K.planIdFor(db, st, x))]).filter(([, l]) => l.length).map(([x, l]) => `<h3>${K.shortDay(x)} ${K.dayNum(x)} · ${esc(db.plans[K.planIdFor(db, st, x)].short)}</h3><ul class="list">${l.map(watchItem).join('')}</ul>`).join('')}`)}
+    ${D('datos', 'Casa y vuelos', `${db.trip.flights.map((f) => `<h3>${K.longDate(f.date)}</h3>${flightText(f)}`).join('')}<h3>Casa</h3><p>${esc(db.trip.stay.address || db.places[K.HOME].address)}</p><p class="small">Entrada desde las ${esc(db.trip.stay.checkin)}, salida hasta las ${esc(db.trip.stay.checkout)}.</p><a class="link" target="_blank" rel="noopener" href="${esc(K.searchUrl(home()))}">Ver en Google Maps</a>`)}
     ${D('planes', 'Cambiar los planes de lugar', `<ul class="list">${K.dates(db).map((x) => { const p = db.plans[K.planIdFor(db, st, x)]; return `<li><b>${K.shortDay(x)} ${K.dayNum(x)}</b> · ${esc(p.title)}${p.fixed ? '' : `<br><button class="link" data-act="swap" data-iso="${x}">Cambiar</button>`}</li>`; }).join('')}</ul>${Object.keys(st.schedule).length ? '<button class="btn" data-act="reset-plan">Volver al orden original</button>' : ''}`)}
     ${D('alternativas', 'Alternativas de excursión', `<ul class="list">${Object.values(db.plans).filter((p) => p.alternative).map((p) => `<li><h3>${esc(p.title)}</h3><p>${esc(p.summary)}</p><p><b>Reemplaza:</b> ${esc(p.alternative.replaces)}</p><p><b>Qué perdemos:</b> ${esc(p.alternative.lose)}</p><p class="num"><b>${K.usd(K.resolveDay(db, st, p.alternative.date, { planId: p.id, variant: 'completa' }).totals.total)}</b> los cinco, contra ${K.usd(K.resolveDay(db, st, p.alternative.date, { planId: db.trip.schedule[p.alternative.date], variant: 'completa' }).totals.total)} del plan actual.</p><button class="btn" data-act="assign" data-iso="${p.alternative.date}" data-id="${p.id}">Ponerla el ${K.longDate(p.alternative.date).replace(',', '')}</button></li>`).join('')}</ul>`)}
     ${D('quienes', 'Quiénes viajamos', `<p class="small">La edad define qué tarifa cobra cada lugar. En blanco se calcula tarifa adulta.</p>${people.map((p) => `<div class="field"><input type="text" maxlength="24" value="${esc(p.name)}" data-act="pname" data-id="${p.id}" aria-label="Apodo"><input type="number" inputmode="numeric" min="0" max="110" value="${p.age ?? ''}" placeholder="Edad" data-act="page" data-id="${p.id}" aria-label="Edad de ${esc(p.name)}"></div>`).join('')}`)}
@@ -441,6 +458,7 @@ const ACT = {
   alts: (e) => sheetAlts(e.key),
   pick: (e) => { closeSheet(); update(() => put('pick', e.key, e.id), 'Cambio hecho. Presupuesto actualizado.'); },
   swap: (e) => sheetSwap(e.iso || iso),
+  previa: () => { go('mas'); setTimeout(() => { const el = $('#previa'); if (el) { el.open = true; el.scrollIntoView(); } }, 60); },
   assign: (e) => { closeSheet(); st = K.assignPlan(db, st, e.iso, e.id); delete st.variant[e.iso]; delete st.pos[e.iso]; persist(); go('hoy', e.iso); toast('Plan cambiado. Presupuesto actualizado.'); },
   'reset-plan': () => update(() => { st.schedule = {}; st.variant = {}; st.removed = {}; }, 'Volvimos al orden original.'),
   'reset-assume': () => update(() => { st.assumptions = {}; }),
@@ -462,6 +480,7 @@ const ACT = {
 };
 const CHANGE = {
   booked: (el) => { put('booked', el.dataset.id, el.checked); persist(); },
+  seen: (el) => { put('seen', el.dataset.id, el.checked); persist(); },
   pname: (el) => { st.people.find((p) => p.id === el.dataset.id).name = el.value.trim() || source.trip.people.find((p) => p.id === el.dataset.id).name; persist(); toast('Apodo guardado.'); },
   page: (el) => { const n = parseInt(el.value, 10); st.people.find((p) => p.id === el.dataset.id).age = Number.isFinite(n) ? n : null; persist(); toast(`Total del viaje: ${K.usd(K.tripTotals(db, st).totals.total)}`); },
   assume: (el) => { const n = parseFloat(el.value); if (!Number.isFinite(n) || n < 0) return; put('assumptions', el.dataset.id, n === db.assumptions[el.dataset.id].value ? null : n); persist(); toast(`Total del viaje: ${K.usd(K.tripTotals(db, st).totals.total)}`); },
